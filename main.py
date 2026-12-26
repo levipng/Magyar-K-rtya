@@ -3,8 +3,57 @@ from tkinter import messagebox
 import random
 import json
 import os
+import sys
 
-SAVE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "save.json")
+def get_save_dir():
+    if getattr(sys, "frozen", False):
+        exe_dir = os.path.dirname(sys.executable)
+    else:
+        exe_dir = os.path.dirname(os.path.abspath(__file__))
+    test_file = os.path.join(exe_dir, ".write_test")
+    try:
+        with open(test_file, "w") as f:
+            f.write("x")
+        os.remove(test_file)
+        return exe_dir
+    except Exception:
+        user_dir = os.path.join(os.path.expanduser("~"), ".magyar_kartyajatekok")
+        os.makedirs(user_dir, exist_ok=True)
+        return user_dir
+
+SAVE_FILE = os.path.join(get_save_dir(), "save.json")
+
+def on_close():
+    save_data()
+    root.destroy()
+
+def get_save_data():
+    global _SAVE_CACHE
+    if _SAVE_CACHE is not None:
+        return _SAVE_CACHE
+    d = default_save()
+    if os.path.exists(SAVE_FILE):
+        try:
+            with open(SAVE_FILE, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            d["chips"] = data.get("chips", 100)
+            if "window_size" in data and isinstance(data["window_size"], dict):
+                d["window_size"] = {
+                    "width":  data["window_size"].get("width", 950),
+                    "height": data["window_size"].get("height", 720),
+                }
+            if "stats" in data:
+                for k in d["stats"]:
+                    if k in data["stats"]:
+                        d["stats"][k] = data["stats"][k]
+        except Exception:
+            pass
+    _SAVE_CACHE = d
+    save_data()   # ← ÚJ: első indításkor létrehozza
+    return d
+
+# A __main__ blokkban:
+
 RANKS = ["7", "8", "9", "10", "J", "Q", "K", "A"]
 SUITS = ["♠", "♥", "♦", "♣"]
 
@@ -53,29 +102,6 @@ def default_save():
 
 _SAVE_CACHE = None
 
-def get_save_data():
-    global _SAVE_CACHE
-    if _SAVE_CACHE is not None:
-        return _SAVE_CACHE
-    d = default_save()
-    if os.path.exists(SAVE_FILE):
-        try:
-            with open(SAVE_FILE, "r", encoding="utf-8") as f:
-                data = json.load(f)
-            d["chips"] = data.get("chips", 100)
-            if "window_size" in data and isinstance(data["window_size"], dict):
-                d["window_size"] = {
-                    "width": data["window_size"].get("width", 950),
-                    "height": data["window_size"].get("height", 720),
-                }
-            if "stats" in data:
-                for k in d["stats"]:
-                    if k in data["stats"]:
-                        d["stats"][k] = data["stats"][k]
-        except Exception:
-            pass
-    _SAVE_CACHE = d
-    return d
 
 def save_data():
     if _SAVE_CACHE is not None:
@@ -1572,9 +1598,11 @@ if __name__ == "__main__":
     root.update_idletasks()
     _UI_SCALE = _calc_scale(root.winfo_width(), root.winfo_height())
 
+    # ← IDE KERÜL:
+    root.protocol("WM_DELETE_WINDOW", on_close)
+
     # F11 billentyű -> teljes képernyő
     root.bind("<F11>", lambda e: toggle_fullscreen(root))
-    # Escape -> csak fullscreenből lép ki (ha épp fullscreen)
     def _esc(e):
         if root.attributes("-fullscreen"):
             toggle_fullscreen(root)
